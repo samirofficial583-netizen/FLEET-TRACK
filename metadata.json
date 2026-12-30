@@ -1,0 +1,6 @@
+{
+  "name": "FleetTrack",
+  "description": "Live Delivery & GPS Tracking System for Ahmedabad dispatch with OpenStreetMap/Leaflet, built-in mobile GPS, Traccar Client support, and real-time cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

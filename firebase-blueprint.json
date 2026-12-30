@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "Driver": {
+      "title": "Driver",
+      "description": "Delivery driver/vehicle tracked on the live Ahmedabad map.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "driverCode": { "type": "string", "description": "Traccar identifier such as manoj or aaryan." },
+        "name": { "type": "string", "description": "Driver display name." },
+        "vehicleType": { "type": "string", "enum": ["auto", "two_wheeler", "van", "other"], "description": "Vehicle category for map marker icon." },
+        "phoneNote": { "type": "string", "description": "Optional vehicle plate or contact note." },
+        "latitude": { "type": "number", "description": "Latest GPS latitude (-90..90)." },
+        "longitude": { "type": "number", "description": "Latest GPS longitude (-180..180)." },
+        "speedKmh": { "type": "number", "description": "Latest speed normalized to km/h." },
+        "batteryPct": { "type": "integer", "description": "Device battery percentage (0..100)." },
+        "trackingActive": { "type": "boolean", "description": "Whether built-in mobile GPS tracking is active." },
+        "activeDeliveryId": { "type": "string", "description": "Currently assigned delivery document ID." },
+        "activePartyName": { "type": "string", "description": "Denormalized party name for map popup." },
+        "activeArea": { "type": "string", "description": "Denormalized delivery area for map popup." },
+        "activeChallanNo": { "type": "string", "description": "Denormalized challan/bill number for map popup." },
+        "activeDeliveryStatus": { "type": "string", "enum": ["idle", "pending", "delivered"], "description": "Current delivery status on driver card and map popup." },
+        "lastPingAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest GPS/Traccar ping (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "driverCode", "name", "vehicleType", "latitude", "longitude", "speedKmh", "batteryPct", "trackingActive", "activeDeliveryStatus", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Assigned delivery challan for a driver.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "driverId": { "type": "string", "description": "Assigned driver document ID." },
+        "driverName": { "type": "string", "description": "Denormalized driver display name." },
+        "partyName": { "type": "string", "description": "Customer/party name." },
+        "area": { "type": "string", "description": "Ahmedabad delivery area." },
+        "challanNo": { "type": "string", "description": "Challan or bill number." },
+        "status": { "type": "string", "enum": ["pending", "delivered"], "description": "Delivery lifecycle status." },
+        "assignedAt": { "type": "string", "format": "date-time", "description": "Server assignment timestamp (FieldValue.serverTimestamp())." },
+        "deliveredAt": { "type": "string", "format": "date-time", "description": "Server completion timestamp (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "driverId", "driverName", "partyName", "area", "challanNo", "status", "assignedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Drivers and live GPS telemetry owned by the signed-in fleet workspace user."
+    },
+    "/users/{userId}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "Delivery assignments and completion log owned by the signed-in fleet workspace user."
+    }
+  }
+}

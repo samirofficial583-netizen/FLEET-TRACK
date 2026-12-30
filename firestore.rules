@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidVehicleType(v) {
+      return v is string && v in ['auto', 'two_wheeler', 'van', 'other'];
+    }
+
+    function isValidActiveDeliveryStatus(s) {
+      return s is string && s in ['idle', 'pending', 'delivered'];
+    }
+
+    function isValidDeliveryStatus(s) {
+      return s is string && s in ['pending', 'delivered'];
+    }
+
+    function isValidDriver(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.driverCode is string && data.driverCode.size() >= 1 && data.driverCode.size() <= 40 && data.driverCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isValidVehicleType(data.vehicleType) &&
+             (!('phoneNote' in data) || (data.phoneNote is string && data.phoneNote.size() <= 40)) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 300 &&
+             data.batteryPct is int && data.batteryPct >= 0 && data.batteryPct <= 100 &&
+             data.trackingActive is bool &&
+             (!('activeDeliveryId' in data) || isValidId(data.activeDeliveryId)) &&
+             (!('activePartyName' in data) || (data.activePartyName is string && data.activePartyName.size() <= 100)) &&
+             (!('activeArea' in data) || (data.activeArea is string && data.activeArea.size() <= 100)) &&
+             (!('activeChallanNo' in data) || (data.activeChallanNo is string && data.activeChallanNo.size() <= 40)) &&
+             isValidActiveDeliveryStatus(data.activeDeliveryStatus) &&
+             (!('lastPingAt' in data) || (data.lastPingAt is timestamp && data.lastPingAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDelivery(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             isValidId(data.driverId) &&
+             data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 60 &&
+             data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 100 &&
+             data.area is string && data.area.size() >= 1 && data.area.size() <= 100 &&
+             data.challanNo is string && data.challanNo.size() >= 1 && data.challanNo.size() <= 40 &&
+             isValidDeliveryStatus(data.status) &&
+             data.assignedAt is timestamp && data.assignedAt <= request.time &&
+             (!('deliveredAt' in data) || (data.deliveredAt is timestamp && data.deliveredAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-Isolated Fleet Workspace ---
+    match /users/{userId} {
+      match /drivers/{driverId} {
+        allow get: if isOwner(userId) && isValidId(driverId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(driverId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'driverCode', 'name', 'vehicleType',
+                           'latitude', 'longitude', 'speedKmh', 'batteryPct',
+                           'trackingActive', 'activeDeliveryStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'driverCode', 'name', 'vehicleType', 'phoneNote',
+                           'latitude', 'longitude', 'speedKmh', 'batteryPct',
+                           'trackingActive', 'activeDeliveryId', 'activePartyName',
+                           'activeArea', 'activeChallanNo', 'activeDeliveryStatus',
+                           'lastPingAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDriver(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(driverId) &&
+                         isValidDriver(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'latitude', 'longitude', 'speedKmh', 'batteryPct',
+                             'trackingActive', 'lastPingAt', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'trackingActive', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'activeDeliveryId', 'activePartyName', 'activeArea',
+                             'activeChallanNo', 'activeDeliveryStatus', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'activeDeliveryStatus', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'vehicleType', 'phoneNote', 'driverCode', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(driverId);
+      }
+
+      match /deliveries/{deliveryId} {
+        allow get: if isOwner(userId) && isValidId(deliveryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(deliveryId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'driverId', 'driverName', 'partyName',
+                           'area', 'challanNo', 'status',
+                           'assignedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'driverId', 'driverName', 'partyName',
+                           'area', 'challanNo', 'status',
+                           'assignedAt', 'deliveredAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().status == 'pending' &&
+                         isValidDelivery(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/drivers/$(incoming().driverId));
+
+        // Terminal state guard: only pending deliveries can transition to delivered
+        allow update: if isOwner(userId) &&
+                         isValidId(deliveryId) &&
+                         isValidDelivery(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().driverId == existing().driverId &&
+                         incoming().assignedAt == existing().assignedAt &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'pending' &&
+                         incoming().status == 'delivered' &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'status', 'deliveredAt', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(deliveryId);
+      }
+    }
+  }
+}

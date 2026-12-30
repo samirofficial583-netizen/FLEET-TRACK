@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">FleetTrack</string>
+    <string name="auth_tagline">Live Ahmedabad Delivery &amp; GPS Dispatch</string>
+    <string name="auth_subtitle">Track every auto and two-wheeler in real time, assign challans, and confirm deliveries without calling riders.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="nav_map">Live Map</string>
+    <string name="nav_dispatch">Dispatch</string>
+    <string name="nav_driver">Driver</string>
+    <string name="nav_traccar">Traccar</string>
+    <string name="mark_delivered">Mark Delivered</string>
+    <string name="start_gps_tracking">Start Live GPS Tracking</string>
+    <string name="stop_gps_tracking">Stop Live GPS Tracking</string>
+    <string name="notification_channel_tracking">Live GPS Tracking</string>
+    <string name="notification_tracking_title">FleetTrack GPS Active</string>
+</resources>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FleetTrack Ahmedabad Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; background: #e8eef4; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .fleet-marker-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+    .fleet-pin {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
+      position: relative; z-index: 2;
+      transition: transform 0.25s ease;
+    }
+    .fleet-pin.auto { background: #d97706; }
+    .fleet-pin.two_wheeler { background: #0284c7; }
+    .fleet-pin.van { background: #6d28d9; }
+    .fleet-pin.other { background: #0f3d5e; }
+    .fleet-pulse {
+      position: absolute; width: 58px; height: 58px; border-radius: 50%;
+      background: rgba(22, 163, 74, 0.28);
+      animation: pulse 1.8s infinite ease-out;
+      z-index: 1;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .fleet-label {
+      position: absolute; top: 46px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9); color: #fff;
+      font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px; padding: 2px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+    }
+    .popup-card { min-width: 220px; padding: 4px 2px; color: #0f172a; }
+    .popup-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .popup-name { font-size: 15px; font-weight: 800; color: #0f3d5e; }
+    .popup-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    .badge-pending { background: #fef3c7; color: #b45309; }
+    .badge-delivered { background: #dcfce7; color: #15803d; }
+    .badge-idle { background: #e2e8f0; color: #475569; }
+    .popup-row { font-size: 12px; margin: 3px 0; color: #334155; display: flex; justify-content: space-between; gap: 10px; }
+    .popup-row strong { color: #0f172a; font-weight: 700; text-align: right; }
+    .popup-divider { height: 1px; background: #e2e8f0; margin: 7px 0; }
+    .popup-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
+    .metric-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 2px; }
+    .metric-val { font-size: 12px; font-weight: 800; color: #0f172a; }
+    .metric-lbl { font-size: 9px; color: #64748b; text-transform: uppercase; }
+    .leaflet-control-attribution { font-size: 9px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    const AHMEDABAD_CENTER = [23.0225, 72.5714];
+    const map = L.map("map", { zoomControl: true }).setView(AHMEDABAD_CENTER, 12);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const markers = {};
+
+    function esc(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function vehicleSvg(type) {
+      if (type === "auto") {
+        // Auto-rickshaw silhouette
+        return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16V10a4 4 0 0 1 4-4h7l3 5v5H4z"/><circle cx="7.5" cy="17.5" r="1.8" fill="white"/><circle cx="16.5" cy="17.5" r="1.8" fill="white"/><path d="M9 6v4h6"/></svg>';
+      }
+      if (type === "two_wheeler") {
+        // Two-wheeler / scooter silhouette
+        return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h4.2l2.2-6h2.2"/><path d="M13 7h3l2 4"/><path d="M5.5 14h4.5"/></svg>';
+      }
+      if (type === "van") {
+        return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7z"/><circle cx="6.5" cy="17.5" r="1.8" fill="white"/><circle cx="18.5" cy="17.5" r="1.8" fill="white"/></svg>';
+      }
+      return '<svg width="22" height="22" viewBox="0 0 24 24" fill="white"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
+    }
+
+    function createIcon(d) {
+      const vt = ["auto", "two_wheeler", "van", "other"].includes(d.vehicleType) ? d.vehicleType : "other";
+      const pulse = d.trackingActive ? '<div class="fleet-pulse"></div>' : '';
+      return L.divIcon({
+        className: "",
+        html: '<div class="fleet-marker-wrap">' + pulse +
+              '<div class="fleet-pin ' + vt + '">' + vehicleSvg(vt) + '</div>' +
+              '<div class="fleet-label">' + esc(d.name) + '</div></div>',
+        iconSize: [48, 64],
+        iconAnchor: [24, 24],
+        popupAnchor: [0, -24]
+      });
+    }
+
+    function popupHtml(d) {
+      const st = d.status || "idle";
+      const badgeClass = st === "delivered" ? "badge-delivered" : (st === "pending" ? "badge-pending" : "badge-idle");
+      const badgeLabel = st === "delivered" ? "Delivered" : (st === "pending" ? "On Delivery" : "Idle");
+      return (
+        '<div class="popup-card">' +
+          '<div class="popup-header">' +
+            '<span class="popup-name">' + esc(d.name) + '</span>' +
+            '<span class="popup-badge ' + badgeClass + '">' + badgeLabel + '</span>' +
+          '</div>' +
+          '<div class="popup-row"><span>Party</span><strong>' + esc(d.partyName || "—") + '</strong></div>' +
+          '<div class="popup-row"><span>Area</span><strong>' + esc(d.area || "—") + '</strong></div>' +
+          '<div class="popup-row"><span>Challan</span><strong>' + esc(d.challanNo || "—") + '</strong></div>' +
+          '<div class="popup-divider"></div>' +
+          '<div class="popup-metrics">' +
+            '<div class="metric-box"><div class="metric-val">' + esc(d.batteryPct) + '%</div><div class="metric-lbl">Battery</div></div>' +
+            '<div class="metric-box"><div class="metric-val">' + esc(Number(d.speedKmh || 0).toFixed(1)) + '</div><div class="metric-lbl">km/h</div></div>' +
+            '<div class="metric-box"><div class="metric-val">' + esc(d.lastPing || "None") + '</div><div class="metric-lbl">Ping</div></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    window.updateDrivers = function(payloadJson) {
+      try {
+        const list = typeof payloadJson === "string" ? JSON.parse(payloadJson) : payloadJson;
+        const seen = new Set();
+        list.forEach(d => {
+          seen.add(d.id);
+          const pos = [Number(d.lat), Number(d.lon)];
+          if (markers[d.id]) {
+            markers[d.id].setLatLng(pos);
+            markers[d.id].setIcon(createIcon(d));
+            markers[d.id].setPopupContent(popupHtml(d));
+          } else {
+            const m = L.marker(pos, { icon: createIcon(d) }).addTo(map);
+            m.bindPopup(popupHtml(d), { closeButton: true, maxWidth: 280 });
+            m.on("click", function() {
+              if (window.FleetBridge && window.FleetBridge.onDriverSelected) {
+                window.FleetBridge.onDriverSelected(d.id);
+              }
+            });
+            markers[d.id] = m;
+          }
+        });
+        Object.keys(markers).forEach(id => {
+          if (!seen.has(id)) {
+            map.removeLayer(markers[id]);
+            delete markers[id];
+          }
+        });
+      } catch (e) {
+        console.error("updateDrivers error", e);
+      }
+    };
+
+    window.focusDriver = function(driverId) {
+      const m = markers[driverId];
+      if (m) {
+        map.flyTo(m.getLatLng(), 14, { duration: 0.6 });
+        m.openPopup();
+      }
+    };
+
+    window.resetAhmedabadView = function() {
+      map.flyTo(AHMEDABAD_CENTER, 12, { duration: 0.5 });
+    };
+
+    window.fitAllDrivers = function() {
+      const vals = Object.values(markers);
+      if (vals.length === 0) {
+        map.flyTo(AHMEDABAD_CENTER, 12, { duration: 0.5 });
+        return;
+      }
+      const group = L.featureGroup(vals);
+      map.fitBounds(group.getBounds().pad(0.28), { maxZoom: 14 });
+    };
+  </script>
+</body>
+</html>

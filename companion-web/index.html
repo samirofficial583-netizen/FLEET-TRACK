@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FleetTrack — Ahmedabad Live Delivery Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: flex; height: 100vh; width: 100vw; overflow: hidden; background: #f8fafc; color: #0f172a; }
+    .sidebar {
+      width: 360px; max-width: 92vw; background: #ffffff;
+      border-right: 1px solid #e2e8f0; display: flex; flex-direction: column;
+      overflow-y: auto; padding: 16px; gap: 14px; z-index: 1000;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; }
+    .brand h1 { font-size: 20px; color: #0f3d5e; font-weight: 800; }
+    .live-pill { background: #dcfce7; color: #15803d; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 14px; padding: 13px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
+    .card h2 { font-size: 14px; font-weight: 800; color: #0f3d5e; }
+    label { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; }
+    input, select {
+      width: 100%; padding: 9px 10px; border-radius: 10px;
+      border: 1px solid #cbd5e1; background: #fff; font-size: 13px; color: #0f172a;
+    }
+    button.primary {
+      width: 100%; border: none; border-radius: 10px; padding: 10px;
+      background: #0f3d5e; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    button.secondary {
+      width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px;
+      background: #fff; color: #0f3d5e; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .driver-card {
+      border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; background: #fff;
+      cursor: pointer; transition: border-color 0.2s;
+    }
+    .driver-card:hover { border-color: #0284c7; }
+    .dc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .dc-name { font-size: 15px; font-weight: 800; color: #0f172a; }
+    .badge { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
+    .badge-pending { background: #fef3c7; color: #b45309; }
+    .badge-delivered { background: #dcfce7; color: #15803d; }
+    .badge-idle { background: #e2e8f0; color: #475569; }
+    .dc-sub { font-size: 12px; color: #475569; margin-bottom: 6px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 11px; text-align: center; }
+    .m-box { background: #f1f5f9; border-radius: 8px; padding: 5px 3px; font-weight: 700; }
+    .dc-link { display: inline-block; margin-top: 6px; font-size: 11px; color: #0284c7; text-decoration: none; font-weight: 700; }
+    #map { flex: 1; height: 100%; }
+    .pin {
+      width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.3);
+    }
+    .pin.auto { background: #d97706; }
+    .pin.two_wheeler { background: #0284c7; }
+    .pin.van { background: #6d28d9; }
+    .pin.other { background: #0f3d5e; }
+    .pin-label {
+      position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+      background: rgba(15,23,42,0.9); color: #fff; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+    }
+    @media (max-width: 720px) {
+      body { flex-direction: column-reverse; }
+      .sidebar { width: 100%; max-width: 100%; height: 46vh; border-right: none; border-top: 1px solid #e2e8f0; }
+      #map { height: 54vh; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>FleetTrack</h1>
+      <span class="live-pill">LIVE • 5s</span>
+    </div>
+
+    <form class="card" onsubmit="assignDelivery(event)">
+      <h2>Assign Delivery</h2>
+      <label for="driverSelect">Select Driver</label>
+      <select id="driverSelect" required></select>
+      <label for="partyInput">Party Name</label>
+      <input id="partyInput" placeholder="e.g., Shree Ganesh Traders" required maxlength="100" />
+      <label for="areaInput">Area (Ahmedabad)</label>
+      <input id="areaInput" placeholder="e.g., CG Road, Navrangpura" required maxlength="100" />
+      <label for="challanInput">Challan / Bill No.</label>
+      <input id="challanInput" placeholder="e.g., CH-1042" required maxlength="40" />
+      <button type="submit" class="primary">Assign Delivery</button>
+    </form>
+
+    <div class="card">
+      <h2>Add New Driver</h2>
+      <input id="newDriverName" placeholder="Driver name (e.g., Suresh)" maxlength="60" />
+      <select id="newDriverVehicle">
+        <option value="auto">Auto Rickshaw</option>
+        <option value="two_wheeler">Two-Wheeler</option>
+        <option value="van">Cargo Van</option>
+        <option value="other">Other Vehicle</option>
+      </select>
+      <button type="button" class="secondary" onclick="addDriver()">+ Add Driver</button>
+    </div>
+
+    <div id="driverCards" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </aside>
+
+  <main id="map"></main>
+
+  <script>
+    const AHMEDABAD = [23.0225, 72.5714];
+    const map = L.map("map").setView(AHMEDABAD, 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const markers = {};
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function vehicleSvg(type) {
+      if (type === "auto") {
+        return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M4 16V10a4 4 0 0 1 4-4h7l3 5v5H4z"/><circle cx="7.5" cy="17.5" r="1.6" fill="white"/><circle cx="16.5" cy="17.5" r="1.6" fill="white"/></svg>';
+      }
+      if (type === "two_wheeler") {
+        return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.5 17h4.2l2.3-6h2"/><path d="M13 7h3l2 4"/></svg>';
+      }
+      return '<svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7z"/></svg>';
+    }
+
+    function makeIcon(d) {
+      const vt = ["auto", "two_wheeler", "van", "other"].includes(d.vehicle_type) ? d.vehicle_type : "other";
+      return L.divIcon({
+        className: "",
+        html: '<div style="position:relative;"><div class="pin ' + vt + '">' + vehicleSvg(vt) + '</div><div class="pin-label">' + esc(d.name) + '</div></div>',
+        iconSize: [44, 62],
+        iconAnchor: [22, 22],
+        popupAnchor: [0, -22]
+      });
+    }
+
+    function popupHtml(d) {
+      return (
+        '<div style="min-width:210px;line-height:1.45;">' +
+          '<strong style="font-size:15px;color:#0f3d5e;">' + esc(d.name) + '</strong><br/>' +
+          '<b>Party:</b> ' + esc(d.party_name || "—") + '<br/>' +
+          '<b>Area:</b> ' + esc(d.area || "—") + '<br/>' +
+          '<b>Challan:</b> ' + esc(d.challan_no || "—") + '<br/>' +
+          '<b>Status:</b> ' + esc(d.delivery_status || "idle").toUpperCase() + '<br/>' +
+          '<b>Battery:</b> ' + esc(d.battery_pct) + '% &nbsp;|&nbsp; <b>Speed:</b> ' + Number(d.speed_kmh || 0).toFixed(1) + ' km/h<br/>' +
+          '<b>Last Ping:</b> ' + esc(d.last_ping || "No ping yet") +
+        '</div>'
+      );
+    }
+
+    async function refresh() {
+      const res = await fetch("/api/drivers");
+      if (!res.ok) return;
+      const drivers = await res.json();
+
+      // Keep dropdown synced
+      const sel = document.getElementById("driverSelect");
+      const currentVal = sel.value;
+      sel.innerHTML = drivers.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + ' (' + esc(d.vehicle_type) + ')</option>').join("");
+      if (currentVal && drivers.some(d => d.id === currentVal)) sel.value = currentVal;
+
+      // Update sidebar cards
+      const cards = document.getElementById("driverCards");
+      cards.innerHTML = drivers.map(d => {
+        const st = d.delivery_status || "idle";
+        const bCls = st === "delivered" ? "badge-delivered" : (st === "pending" ? "badge-pending" : "badge-idle");
+        return (
+          '<div class="driver-card" onclick="focusDriver(\'' + esc(d.id) + '\')">' +
+            '<div class="dc-top"><span class="dc-name">' + esc(d.name) + '</span><span class="badge ' + bCls + '">' + esc(st) + '</span></div>' +
+            '<div class="dc-sub">' + (d.party_name ? esc(d.party_name) + ' • ' + esc(d.area) + ' (#' + esc(d.challan_no) + ')' : 'Idle — no delivery assigned') + '</div>' +
+            '<div class="metrics">' +
+              '<div class="m-box">' + Number(d.speed_kmh || 0).toFixed(1) + ' km/h</div>' +
+              '<div class="m-box">' + esc(d.battery_pct) + '% batt</div>' +
+              '<div class="m-box">' + esc((d.last_ping || "No ping").slice(11, 19) || "No ping") + '</div>' +
+            '</div>' +
+            '<a class="dc-link" href="/driver/' + encodeURIComponent(d.id) + '" target="_blank" onclick="event.stopPropagation()">Open Driver Mobile Page →</a>' +
+          '</div>'
+        );
+      }).join("");
+
+      // Update map markers
+      drivers.forEach(d => {
+        const pos = [Number(d.latitude), Number(d.longitude)];
+        if (markers[d.id]) {
+          markers[d.id].setLatLng(pos);
+          markers[d.id].setIcon(makeIcon(d));
+          markers[d.id].setPopupContent(popupHtml(d));
+        } else {
+          markers[d.id] = L.marker(pos, { icon: makeIcon(d) }).addTo(map).bindPopup(popupHtml(d));
+        }
+      });
+    }
+
+    function focusDriver(id) {
+      if (markers[id]) {
+        map.flyTo(markers[id].getLatLng(), 14, { duration: 0.5 });
+        markers[id].openPopup();
+      }
+    }
+
+    async function assignDelivery(e) {
+      e.preventDefault();
+      const body = {
+        driver_id: document.getElementById("driverSelect").value,
+        party_name: document.getElementById("partyInput").value.trim(),
+        area: document.getElementById("areaInput").value.trim(),
+        challan_no: document.getElementById("challanInput").value.trim()
+      };
+      const res = await fetch("/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        document.getElementById("partyInput").value = "";
+        document.getElementById("areaInput").value = "";
+        document.getElementById("challanInput").value = "";
+        refresh();
+      } else {
+        alert("Failed to assign delivery.");
+      }
+    }
+
+    async function addDriver() {
+      const name = document.getElementById("newDriverName").value.trim();
+      const vehicle_type = document.getElementById("newDriverVehicle").value;
+      if (!name) return;
+      const res = await fetch("/api/drivers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, vehicle_type })
+      });
+      if (res.ok) {
+        document.getElementById("newDriverName").value = "";
+        refresh();
+      } else {
+        alert("Could not add driver (maybe duplicate ID).");
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
